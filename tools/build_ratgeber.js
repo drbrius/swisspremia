@@ -34,6 +34,9 @@ var ZEITPUNKT = HEUTE + "T08:00:00+01:00";
 var WEITERE_SEITEN = [
   { pfad: "/",                            lastmod: "2026-10-24", freq: "weekly",  prio: "1.0" },
   { pfad: "/ratgeber/",                   lastmod: HEUTE,        freq: "weekly",  prio: "0.9" },
+  /* Postleitzahl-Suche aus build_kantone.js; eigenes Datum, weil die
+     Ratgeber mit STAND auf ihrem Textstand gehalten werden. */
+  { pfad: "/praemienregion/",             lastmod: "2026-11-29", freq: "monthly", prio: "0.9" },
   { pfad: "/lp/neu-in-der-schweiz.html",  lastmod: "2026-08-15", freq: "monthly", prio: "0.9" },
   { pfad: "/lp/praemien-2027.html",       lastmod: "2026-08-24", freq: "monthly", prio: "0.9" },
   { pfad: "/lp/baby.html",                lastmod: "2026-08-15", freq: "monthly", prio: "0.8" },

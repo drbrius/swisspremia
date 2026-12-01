@@ -262,12 +262,13 @@ module.exports = [
     { h2: "Wie die Einteilung funktioniert", html:
       '<p>Das Eidgenössische Departement des Innern teilt jeden Kanton in <strong>höchstens drei Prämienregionen</strong> ein. Massgebend ist Ihre Wohnsitzgemeinde, nicht Ihr Arbeitsort und nicht Ihre Postadresse.</p>' +
       '<p>Nicht jeder Kanton nutzt alle drei. Einige haben nur eine einzige Region – dort kostet dieselbe Versicherung im ganzen Kanton gleich viel. Andere, etwa Zürich, Bern, Luzern und St. Gallen, haben drei.</p>' +
-      '<p>In der Regel ist Region 1 die Stadt oder Agglomeration mit den höchsten Kosten, Region 3 der ländliche Raum.</p>' },
+      '<p>In der Regel ist Region 1 die Stadt oder Agglomeration mit den höchsten Kosten, Region 3 der ländliche Raum.</p>' +
+      '<p><strong>Ihre Region nachschlagen:</strong> <a href="/praemienregion/">Prämienregion nach Postleitzahl finden</a> – mit den günstigsten Kassen Ihrer Region.</p>' },
     { h2: "Wie gross der Unterschied ist", html:
       '<p>Zwischen Region 1 und Region 3 desselben Kantons liegen bei gleicher Kasse, gleichem Modell und gleicher Franchise oft mehrere hundert Franken pro Jahr. Über eine Familie gerechnet wird daraus schnell ein vierstelliger Betrag.</p>' +
       '<p>Das ist kein Spielraum, den Sie verhandeln können – die Region steht fest. Was Sie beeinflussen können, ist die Wahl der Kasse <em>innerhalb</em> Ihrer Region. Und dort sind die Unterschiede meist noch grösser.</p>' },
     { h2: "Was bei einem Umzug passiert", html:
-      '<p>Ziehen Sie in eine andere Gemeinde, kann sich Ihre Prämienregion ändern – auch innerhalb desselben Kantons. Melden Sie den Umzug Ihrer Kasse; sie passt die Prämie an.</p>' +
+      '<p>Ziehen Sie in eine andere Gemeinde, kann sich Ihre Prämienregion ändern – auch innerhalb desselben Kantons. Melden Sie den Umzug Ihrer Kasse; sie passt die Prämie an. In welcher Region eine Gemeinde liegt, zeigt die <a href="/praemienregion/">Suche nach Postleitzahl</a>.</p>' +
       '<p>Dass sich Ihre Prämie durch den Umzug ändert, berechtigt Sie nicht automatisch zu einem ausserordentlichen Kassenwechsel. Dafür gelten die normalen Fristen. Eine Ausnahme kann greifen, wenn Ihre Kasse am neuen Wohnort gar nicht tätig ist – einige Versicherer arbeiten nur in bestimmten Kantonen. Fragen Sie in dem Fall direkt bei der Kasse nach.</p>' +
       '<p>Mehr dazu im Ratgeber <a href="/ratgeber/umzug-und-krankenkasse.html">Umzug und Krankenkasse</a>.</p>' + CTA }
   ],

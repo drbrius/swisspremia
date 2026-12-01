@@ -145,6 +145,9 @@
     }
   }
   $("kkPlz").addEventListener("input", pruefePlz);
+  /* Uebergabe von der PLZ-Suche (/praemienregion/): /?plz=8001#rechner */
+  var plzStart = (location.search.match(/[?&]plz=(\d{4})(?:&|$)/) || [])[1];
+  if (plzStart && !$("kkPlz").value) { $("kkPlz").value = plzStart; pruefePlz(); }
 
   /* ---------- Berechnung ----------
      Liest die Eingaben und sucht die Angebote aus den BAG-Daten heraus.
@@ -375,7 +378,8 @@
 
     if (k["Auswertung per E-Mail"] === "Ja") {
       html += '<div class="savings-banner">✉ Diese Auswertung senden wir Ihnen zusätzlich an <strong>' +
-        esc(k["E-Mail"]) + "</strong>.</div>";
+        esc(k["E-Mail"]) + "</strong>. Ist sie in ein paar Minuten nicht da, schauen Sie bitte im Spam-Ordner nach " +
+        "und markieren Sie sie als «kein Spam».</div>";
     }
 
     html += '<div class="result-table-wrap"><table class="result-table"><thead><tr>' +

@@ -95,7 +95,9 @@ function ratgeberVerweiseEntfernen(inhalt, datei) {
        aendern. Gilt ebenso fuer die Kantonsseiten unter /kantone/. */
     return inhalt
       .split("</url>")
-      .filter(function (block) { return block.indexOf("/ratgeber/") === -1 && block.indexOf("/kantone/") === -1; })
+      .filter(function (block) {
+        return block.indexOf("/ratgeber/") === -1 && block.indexOf("/kantone/") === -1 && block.indexOf("/praemienregion/") === -1;
+      })
       .join("</url>");
   }
   return inhalt

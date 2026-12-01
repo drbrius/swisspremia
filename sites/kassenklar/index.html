@@ -89,11 +89,22 @@
     "isBasedOn": {
       "@type": "Dataset",
       "name": "Prämien der obligatorischen Krankenpflegeversicherung",
+      "description": "Offizielle Prämien der obligatorischen Krankenpflegeversicherung (Grundversicherung) aller in der Schweiz zugelassenen Krankenversicherer, nach Kanton, Prämienregion, Altersgruppe, Franchise, Unfalldeckung und Versicherungsmodell. Herausgegeben vom Bundesamt für Gesundheit (BAG) und jährlich nach der Prämiengenehmigung aktualisiert.",
+      "url": "https://opendata.swiss/de/dataset/health-insurance-premiums",
+      "sameAs": "https://www.priminfo.admin.ch/",
+      "license": "https://opendata.swiss/de/terms-of-use#terms_by",
+      "isAccessibleForFree": true,
       "creator": {
-        "@type": "GovernmentOrganization",
-        "name": "Bundesamt für Gesundheit (BAG)"
+        "@type": "Organization",
+        "name": "Bundesamt für Gesundheit (BAG)",
+        "url": "https://www.bag.admin.ch/"
       },
-      "url": "https://www.priminfo.admin.ch/"
+      "keywords": ["Krankenkassenprämien", "Grundversicherung", "OKP", "Franchise", "Prämienregion", "Schweiz"],
+      "inLanguage": "de-CH",
+      "spatialCoverage": {
+        "@type": "Place",
+        "name": "Schweiz"
+      }
     }
   }
   </script>
@@ -527,6 +538,7 @@
       <div class="success-icon">✓</div>
       <h3>Vielen Dank für Ihre Anfrage!</h3>
       <p>Wir haben Ihre Angaben erhalten. Ein Berater meldet sich <strong>innert 24 Stunden</strong> bei Ihnen – kostenlos und unverbindlich.</p>
+      <p>Sie erhalten in den nächsten Minuten eine Bestätigung per E-Mail. Schauen Sie bitte auch im Spam-Ordner nach.</p>
     </div>
   </div>
 </section>
@@ -655,6 +667,9 @@
     window.addEventListener(ereignis, laden, { once: true, passive: true, capture: true });
   });
   window.addEventListener("load", function () { setTimeout(laden, 4000); });
+  /* Kommt jemand von der PLZ-Suche (/?plz=8001#rechner), soll die PLZ
+     sofort im Rechner stehen – dann nicht auf die erste Eingabe warten. */
+  if (/[?&]plz=\d{4}(&|$)/.test(location.search)) laden();
 })();
 </script>
 </body>

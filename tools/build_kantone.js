@@ -145,7 +145,7 @@ ${o.jsonld}
     .brotkrumen { font-size: .82rem; color: var(--text); margin-bottom: 18px; }
     .brotkrumen a { color: inherit; }
     .ratgeber-hero { --hero-bild: url("${bildUrl(BILD, 1440, 810).replace("q=70", "q=55")}"); }
-    @media (max-width: 700px) { .ratgeber-hero { --hero-bild: url("${bildUrl(BILD, 720, 900).replace("q=70", "q=45")}"); } }
+    @media (max-width: 700px) { .ratgeber-hero { --hero-bild: url("${bildUrl(BILD, 720, 900).replace("q=70", "q=45")}"); } }${o.stil || ""}
   </style>
 </head>
 <body>
@@ -186,7 +186,7 @@ function fusszeile() {
       <div>
         <h2>Datenquelle</h2>
         <p>Krankenkassen-Prämien ${JAHR}: Bundesamt für Gesundheit (BAG),<br>
-        <a href="https://www.priminfo.admin.ch" target="_blank" rel="noopener">priminfo.admin.ch</a> · <a href="/kantone/">Alle Kantone</a> · <a href="/ratgeber/">Ratgeber</a></p>
+        <a href="https://www.priminfo.admin.ch" target="_blank" rel="noopener">priminfo.admin.ch</a> · <a href="/kantone/">Alle Kantone</a> · <a href="/praemienregion/">Prämienregion nach PLZ</a> · <a href="/ratgeber/">Ratgeber</a></p>
       </div>
       <div>
         <h2>Rechtliches</h2>
@@ -391,8 +391,242 @@ ${karten.map((k) => `      <div class="lp-fact"><span class="eyebrow">${k.region
 ` + fusszeile();
 }
 
+/* ------------------------------------------------- Prämienregion nach PLZ
+   Antwort auf die Suchen «prämienregion», «prämienregionen», «priminfo»:
+   PLZ eingeben, Region sehen, dazu die günstigsten Kassen der Region.
+   Die Regionstabelle aller Kantone steht als statisches HTML auf der Seite
+   (für Suchmaschinen), die Suche selbst braucht nur data/plz.js. Die fünf
+   günstigsten Angebote je Region werden beim Bau eingebettet, damit die
+   Seite nicht die 750 KB Prämiendaten laden muss. Eigenes Datum, weil
+   die Kantonsseiten mit STAND auf dem Datenstand gehalten werden. */
+const PLZ_SEITE_STAND = process.env.PLZ_STAND || new Date().toISOString().slice(0, 10);
+
+function plzSeite() {
+  const pfad = "/praemienregion/";
+  const url = BASIS + pfad;
+  const zeit = PLZ_SEITE_STAND + "T08:00:00+01:00";
+
+  const kantone = KANTONE.map(([kt, name, slug]) => ({ kt, name, slug, regionen: regionenVon(kt) }));
+  const anzahlRegionen = kantone.reduce((s, k) => s + k.regionen.length, 0);
+  let mehrfach = 0, anzahlPlz = 0;
+  for (const plz in PLZ) { anzahlPlz++; if (new Set(PLZ[plz].map((e) => e[1] + e[2])).size > 1) mehrfach++; }
+
+  /* Eingebettete Daten fuer die Suche: Kantonsname/Slug/Regionenzahl und
+     die fuenf guenstigsten Angebote je Region (Erwachsene, F300, mit Unfall). */
+  const KT = {}, TOP = {};
+  for (const k of kantone) {
+    KT[k.kt] = [k.name, k.slug, k.regionen.length];
+    for (const r of k.regionen) {
+      TOP[k.kt + r.reg] = angebote(k.kt, r.reg, "E", 300, 5).map((a) => [a.kasse, a.modell, a.monat]);
+    }
+  }
+
+  const beschreibung = `Prämienregion nach PLZ finden: Postleitzahl eingeben und sehen, in welcher der ${anzahlRegionen} Prämienregionen ${JAHR} Ihr Wohnort liegt – mit den günstigsten Krankenkassen Ihrer Region. Offizielle BAG-Daten.`;
+
+  const faq = [
+    { f: "Wie finde ich meine Prämienregion?",
+      a: `Geben Sie oben Ihre Postleitzahl ein. Massgebend ist Ihre Wohngemeinde: Bei ${mehrfach} der ${String(anzahlPlz).replace(/\B(?=(\d{3})+(?!\d))/g, "'")} Postleitzahlen liegen die Orte in verschiedenen Prämienregionen – dann zeigt die Suche alle Möglichkeiten mit Ortsnamen.` },
+    { f: `Wie viele Prämienregionen gibt es in der Schweiz?`,
+      a: `${JAHR} gibt es ${anzahlRegionen} Prämienregionen. Ein Kanton hat höchstens drei; kleinere Kantone wie Basel-Stadt, Genf oder Zug haben nur eine, dann kostet dieselbe Kasse im ganzen Kanton gleich viel.` },
+    { f: "Ist Prämienregion 1 die teuerste?",
+      a: "In der Regel ja. Die Regionen sind nach dem Kostenniveau nummeriert: Region 1 umfasst meist die Städte und Agglomerationen mit den höchsten Gesundheitskosten, Region 2 und 3 ländlichere Gemeinden mit tieferen Prämien." },
+    { f: "Was ist der Unterschied zu priminfo.admin.ch?",
+      a: "priminfo.admin.ch ist der offizielle Prämienrechner des Bundesamts für Gesundheit (BAG). SwissPremia ist eine unabhängige Vergleichsplattform und nicht Teil des BAG. Wir verwenden dieselben vom BAG veröffentlichten Prämiendaten und ergänzen sie um eine persönliche Beratung durch einen lizenzierten Vermittler." },
+    { f: "Ändert sich meine Prämie, wenn ich umziehe?",
+      a: "Ja, wenn die neue Gemeinde in einer anderen Prämienregion oder einem anderen Kanton liegt. Die Kasse passt die Prämie ab dem Umzug an. Das berechtigt aber nicht automatisch zu einem ausserordentlichen Kassenwechsel; dafür gelten die normalen Fristen." }
+  ];
+
+  const ld = jsonld({
+    "@context": "https://schema.org", "@type": "WebPage",
+    "name": `Prämienregion nach PLZ finden ${JAHR}`,
+    "description": beschreibung, "url": url, "inLanguage": "de-CH",
+    "datePublished": zeit, "dateModified": zeit,
+    "publisher": { "@type": "Organization", "name": MARKE, "url": BASIS + "/" },
+    "about": { "@type": "Thing", "name": "Prämienregionen der obligatorischen Krankenpflegeversicherung" },
+    "isBasedOn": {
+      "@type": "Dataset",
+      "name": `Prämienregionen und Prämien der obligatorischen Krankenpflegeversicherung ${JAHR}`,
+      "description": `Zuordnung aller Schweizer Gemeinden und Postleitzahlen zu den Prämienregionen sowie die Prämien ${JAHR} der obligatorischen Krankenpflegeversicherung aller zugelassenen Krankenversicherer. Herausgegeben vom Bundesamt für Gesundheit (BAG).`,
+      "url": "https://opendata.swiss/de/dataset/health-insurance-premiums",
+      "sameAs": "https://www.priminfo.admin.ch/",
+      "license": "https://opendata.swiss/de/terms-of-use#terms_by",
+      "isAccessibleForFree": true,
+      "creator": { "@type": "Organization", "name": "Bundesamt für Gesundheit (BAG)", "url": "https://www.bag.admin.ch/" },
+      "keywords": ["Prämienregion", "Postleitzahl", "Krankenkassenprämien", "Grundversicherung", "Schweiz"],
+      "inLanguage": "de-CH",
+      "temporalCoverage": `${JAHR}`,
+      "spatialCoverage": { "@type": "Place", "name": "Schweiz" }
+    }
+  }) + jsonld({
+    "@context": "https://schema.org", "@type": "FAQPage",
+    "mainEntity": faq.map((q) => ({ "@type": "Question", "name": q.f, "acceptedAnswer": { "@type": "Answer", "text": q.a } }))
+  }) + jsonld({
+    "@context": "https://schema.org", "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Start", "item": BASIS + "/" },
+      { "@type": "ListItem", "position": 2, "name": "Prämienregion nach PLZ", "item": url }
+    ]
+  });
+
+  const stil = `
+    .plz-suche { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg, 20px); padding: 26px 26px 22px; box-shadow: 0 18px 50px rgba(0,0,0,.06); margin: -70px 0 10px; position: relative; }
+    .plz-suche label { display: block; font-weight: 600; margin-bottom: 10px; }
+    .plz-zeile { display: flex; gap: 12px; flex-wrap: wrap; }
+    .plz-zeile input { flex: 1 1 180px; font-size: 1.35rem; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); font-family: inherit; letter-spacing: .08em; min-width: 0; }
+    .plz-zeile input:focus { outline: 2px solid var(--petrol); outline-offset: 1px; }
+    .plz-treffer { margin-top: 22px; }
+    .plz-karte { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
+    .plz-karte:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+    .plz-ort { font-size: .9rem; color: var(--text-soft); margin: 0 0 4px; }
+    .plz-region { font-size: 1.7rem; font-weight: 600; color: var(--petrol); margin: 0 0 4px; line-height: 1.2; }
+    .plz-region-info { font-size: .95rem; margin: 0 0 14px; }
+    .plz-aktionen { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+    .plz-aktionen a.link { font-size: .92rem; }
+    .kt-tabelle.kompakt { min-width: 0; }
+    @media (max-width: 700px) {
+      .plz-suche { margin-top: -40px; padding: 20px 16px; } .plz-region { font-size: 1.4rem; }
+      .kt-tabelle.kompakt th:first-child, .kt-tabelle.kompakt td:first-child { display: none; }
+      .kt-tabelle.kompakt th, .kt-tabelle.kompakt td { padding: 9px 6px; font-size: .85rem; }
+      .kt-tabelle.kompakt th { font-size: .68rem; letter-spacing: .04em; }
+    }`;
+
+  const regionTabelle = kantone.map((k) => k.regionen.map((r, i) => {
+    const g = angebote(k.kt, r.reg, "E", 300, 1)[0];
+    const regText = k.regionen.length > 1 ? `Region ${r.reg}` : "eine Region";
+    return `<tr>${i === 0 ? `<td rowspan="${k.regionen.length}"><a href="/kantone/${k.slug}.html">${esc(k.name)}</a></td>` : ""}<td>${regText}</td><td>${r.beispiele.slice(0, 4).map(esc).join(", ")}${r.anzahl > 4 ? " …" : ""}</td><td class="zahl">${r.anzahl}</td><td class="zahl">${g ? chf2(g.monat) : "–"}</td></tr>`;
+  }).join("\n")).join("\n");
+
+  /* Das Suchskript. Bewusst ohne Abhaengigkeiten; alles, was aus den Daten
+     kommt, wird vor dem Einsetzen entschaerft. */
+  const skript = `<script>
+window.REGION_KT = ${JSON.stringify(KT)};
+window.REGION_TOP = ${JSON.stringify(TOP)};
+(function () {
+  "use strict";
+  var feld = document.getElementById("plzFeld");
+  var aus = document.getElementById("plzTreffer");
+  var esc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };
+  var chf = function (n) { var t = n.toFixed(2).split("."); return "CHF " + t[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, "'") + "." + t[1]; };
+  var daten = null, wartend = false;
+
+  function laden(fertig) {
+    if (window.PLZ_DATA) { fertig(); return; }
+    if (wartend) return;
+    wartend = true;
+    var s = document.createElement("script");
+    s.src = "/data/plz.js";
+    s.onload = function () { wartend = false; fertig(); };
+    s.onerror = function () { wartend = false; aus.innerHTML = '<p class="field-hint err">Die Daten konnten nicht geladen werden. Bitte Seite neu laden.</p>'; };
+    document.head.appendChild(s);
+  }
+
+  function zeigen() {
+    var plz = feld.value.replace(/\\D/g, "").slice(0, 4);
+    if (plz.length < 4) { aus.innerHTML = ""; return; }
+    if (!window.PLZ_DATA) { aus.innerHTML = '<p class="field-hint">Daten werden geladen …</p>'; laden(zeigen); return; }
+    var eintraege = window.PLZ_DATA[plz];
+    if (!eintraege) { aus.innerHTML = '<p class="field-hint err">Postleitzahl ' + esc(plz) + ' nicht gefunden – bitte prüfen.</p>'; return; }
+    var gruppen = [];
+    eintraege.forEach(function (e) {
+      var g = gruppen.filter(function (x) { return x.kt === e[1] && x.reg === e[2]; })[0];
+      if (!g) { g = { kt: e[1], reg: e[2], orte: [] }; gruppen.push(g); }
+      if (g.orte.indexOf(e[0]) < 0) g.orte.push(e[0]);
+    });
+    gruppen.sort(function (a, b) { return a.kt === b.kt ? a.reg - b.reg : a.kt < b.kt ? -1 : 1; });
+    var html = gruppen.length > 1
+      ? '<p class="field-hint">Die Postleitzahl ' + esc(plz) + ' umfasst Orte in ' + gruppen.length + ' Prämienregionen. Massgebend ist Ihre Wohngemeinde:</p>'
+      : "";
+    html += gruppen.map(function (g) {
+      var k = window.REGION_KT[g.kt] || [g.kt, "", 1];
+      var mehrere = k[2] > 1;
+      var top = window.REGION_TOP[g.kt + g.reg] || [];
+      var zeilen = top.map(function (a, i) {
+        return "<tr><td>" + (i + 1) + "</td><td>" + esc(a[0]) + "</td><td>" + esc(a[1]) + '</td><td class="zahl">' + chf(a[2]) + "</td></tr>";
+      }).join("");
+      return '<div class="plz-karte">' +
+        '<p class="plz-ort">' + esc(plz + " " + g.orte.join(", ")) + " · Kanton " + esc(k[0]) + "</p>" +
+        '<p class="plz-region">' + (mehrere ? "Prämienregion " + g.reg : "Einzige Prämienregion") + "</p>" +
+        '<p class="plz-region-info">' + (mehrere
+          ? "Der Kanton " + esc(k[0]) + " hat " + k[2] + " Prämienregionen." + (g.reg === 1 ? " Region 1 ist in der Regel die teuerste." : "")
+          : "Im Kanton " + esc(k[0]) + " kostet dieselbe Kasse überall gleich viel.") + "</p>" +
+        (zeilen ? '<div class="kt-tabelle-wrap"><table class="kt-tabelle kompakt"><thead><tr><th>#</th><th>Krankenkasse</th><th>Modell</th><th class="zahl">Prämie / Monat</th></tr></thead><tbody>' + zeilen + "</tbody></table></div>" +
+          '<p class="kt-hinweis">Die fünf günstigsten Angebote ${JAHR} in dieser Region: Erwachsene ab 26, Franchise CHF 300, mit Unfalldeckung. Quelle: BAG.</p>' : "") +
+        '<div class="plz-aktionen"><a class="btn btn-primary" href="/?plz=' + esc(plz) + '#rechner">Persönlichen Vergleich für ' + esc(plz) + ' starten</a>' +
+        (k[1] ? '<a class="link" href="/kantone/' + esc(k[1]) + '.html">Alle Prämien im Kanton ' + esc(k[0]) + "</a>" : "") + "</div>" +
+        "</div>";
+    }).join("");
+    aus.innerHTML = html;
+  }
+
+  feld.addEventListener("focus", function () { laden(function () {}); }, { once: true });
+  feld.addEventListener("input", zeigen);
+  document.getElementById("plzForm").addEventListener("submit", function (e) { e.preventDefault(); zeigen(); });
+  var start = (location.search.match(/[?&]plz=(\\d{4})(?:&|$)/) || [])[1];
+  if (start) { feld.value = start; zeigen(); }
+})();
+</script>
+`;
+
+  return kopf({ pfad, titel: `Prämienregion nach PLZ finden ${JAHR}: alle Gemeinden der Schweiz`, beschreibung, jsonld: ld, stil }) +
+    kopfzeile() +
+    `<section class="lp-hero auf-dunkel ratgeber-hero">
+  <div class="container narrow">
+    <span class="eyebrow">Prämienregionen ${JAHR} · BAG-Daten</span>
+    <h1>Prämienregion nach PLZ finden</h1>
+    <p class="lead">Postleitzahl eingeben und sofort sehen, in welcher Prämienregion Ihr Wohnort ${JAHR} liegt – mit den günstigsten Krankenkassen Ihrer Region.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container narrow">
+    <form class="plz-suche" id="plzForm" role="search" action="/praemienregion/" method="get">
+      <label for="plzFeld">Ihre Postleitzahl</label>
+      <div class="plz-zeile">
+        <input type="text" id="plzFeld" name="plz" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="z. B. 8001" autocomplete="postal-code" aria-describedby="plzTreffer">
+        <button class="btn btn-primary" type="submit">Region anzeigen</button>
+      </div>
+      <div class="plz-treffer" id="plzTreffer" aria-live="polite"></div>
+    </form>
+
+    <nav class="brotkrumen" aria-label="Pfad" style="margin-top:34px"><a href="/">Start</a> › Prämienregion nach PLZ</nav>
+    <article class="kt-text">
+      <div class="kt-kern">
+        <strong>Das Wichtigste:</strong> Die Schweiz ist ${JAHR} in <strong>${anzahlRegionen} Prämienregionen</strong> eingeteilt. Dieselbe Krankenkasse kostet mit demselben Modell und derselben Franchise je nach Region unterschiedlich viel. Massgebend ist Ihre Wohngemeinde. Die Zuordnung stammt vom Bundesamt für Gesundheit (BAG).
+      </div>
+
+      <h2>Was ist eine Prämienregion?</h2>
+      <p>Die Krankenkassen dürfen ihre Prämien innerhalb eines Kantons nach Regionen abstufen, weil die Gesundheitskosten in Städten höher sind als auf dem Land. Jeder Kanton hat eine bis drei Regionen. Welche Gemeinde in welche Region gehört, legt das Eidgenössische Departement des Innern fest; die Liste wird mit den Prämien jedes Jahr veröffentlicht. Mehr dazu im Ratgeber <a href="/ratgeber/praemienregionen.html">Prämienregionen verstehen</a>.</p>
+
+      <h2>Prämienregion und priminfo.admin.ch</h2>
+      <p>Der offizielle Prämienrechner des Bundes heisst <a href="https://www.priminfo.admin.ch" target="_blank" rel="noopener">priminfo.admin.ch</a>. SwissPremia ist eine unabhängige Vergleichsplattform und nicht Teil des BAG. Wir verwenden dieselben veröffentlichten Daten: die Zuordnung der Postleitzahlen zu den Prämienregionen und die Prämien aller ${Object.keys(KK.versicherer).length} zugelassenen Krankenversicherer. Wer nach dem Vergleich Unterstützung beim Wechsel möchte, erhält über uns eine kostenlose Beratung durch einen lizenzierten Vermittler.</p>
+
+      <h2>Alle Prämienregionen ${JAHR} nach Kanton</h2>
+      <p>Günstigstes Angebot je Region für Erwachsene ab 26, Franchise CHF 300, mit Unfalldeckung. Die Kantonsseiten zeigen die zehn günstigsten Kassen je Region sowie die Prämien für junge Erwachsene und Kinder.</p>
+      <div class="kt-tabelle-wrap"><table class="kt-tabelle">
+<thead><tr><th>Kanton</th><th>Region</th><th>Beispielorte</th><th class="zahl">Orte</th><th class="zahl">ab / Monat</th></tr></thead>
+<tbody>
+${regionTabelle}
+</tbody></table></div>
+      <p class="kt-hinweis">«Orte» zählt die Ortschaften aus dem Postleitzahlenverzeichnis, die der Region zugeordnet sind.</p>
+      <p class="center-note" style="margin-top:28px"><a class="btn btn-primary" href="/#rechner">Ihre persönliche Prämie berechnen</a></p>
+    </article>
+
+    <h2 style="margin-top:52px">Häufige Fragen zur Prämienregion</h2>
+    <div class="lp-faq" style="margin-top:18px">
+${faq.map((q) => `      <details>\n        <summary>${esc(q.f)}</summary>\n        <p>${esc(q.a)}</p>\n      </details>`).join("\n")}
+    </div>
+
+    <p class="kt-stand">Stand: ${PLZ_SEITE_STAND.slice(8, 10)}.${PLZ_SEITE_STAND.slice(5, 7)}.${PLZ_SEITE_STAND.slice(0, 4)}. Prämienregionen und Prämien der obligatorischen Krankenpflegeversicherung ${JAHR}, Bundesamt für Gesundheit (BAG). Monatsprämien in CHF; je Kasse und Modell der günstigste Tarif. Alle Angaben ohne Gewähr.</p>
+  </div>
+</section>
+
+` + skript + fusszeile();
+}
+
 /* ------------------------------------------------------------ Start */
 fs.mkdirSync(ZIEL, { recursive: true });
+fs.mkdirSync(path.join(STAMM, "praemienregion"), { recursive: true });
+fs.writeFileSync(path.join(STAMM, "praemienregion", "index.html"), plzSeite(), "utf8");
 let ok = 0;
 for (const k of KANTONE) {
   const regionen = regionenVon(k[0]);
