@@ -105,18 +105,27 @@ Google Apps Script (im Google-Konto des Betreibers)
 |---|---|---|
 | GitHub `drbrius/swisspremia` | Quellcode, öffentlich | Token in der Windows-Anmeldeinformationsverwaltung |
 | Vercel, Projekt `swisspremia` | Hosting, Auto-Deploy | CLI war abgemeldet |
-| Swizzonic | Domain und DNS, Postfach | Kundenbereich |
+| Hostpoint (seit 02.12.2026, vorher Swizzonic) | Domain und DNS, Postfach | Control Panel |
 | Google Apps Script + Sheet | Lead-Verarbeitung | Google-Konto drbrius@gmail.com |
 | Brevo | E-Mail-Versand, 300/Tag gratis | Konto „Swisspremia" |
 | Google Search Console | Domain-Property | verifiziert per TXT |
 
-### DNS bei Swizzonic
+### DNS bei Hostpoint
+
+Seit 02.12.2026 liegen Domain, DNS und Postfach bei Hostpoint (Nameserver
+`ns.hostpoint.ch`, `ns2.hostpoint.ch`, `ns3.hostpoint.ch`). Am selben Tag
+direkt bei allen drei Nameservern geprüft. Hostpoint legt beim Einrichten
+eigene Standardwerte an (A, AAAA und `*` auf den Hostpoint-Webserver) –
+die AAAA-Einträge sind gelöscht, A und `*` zeigen auf Vercel. Autoritativ
+abfragen: `Resolve-DnsName -Server ns.hostpoint.ch`. Ältere Abschnitte
+weiter unten, die Swizzonic nennen, beschreiben den Stand davor.
 
 ```
 swisspremia.ch          A      216.150.1.1              (Vercel)
+*.swisspremia.ch        A      216.150.1.1
 www                     CNAME  f4074d37bb8b0f91.vercel-dns-016.com
-swisspremia.ch          MX     mx.swizzonic.email
-swisspremia.ch          TXT    v=spf1 a mx include:spf.webapps.net ~all
+swisspremia.ch          MX     mx1.mail.hostpoint.ch, mx2.mail.hostpoint.ch
+swisspremia.ch          TXT    v=spf1 redirect=spf.mail.hostpoint.ch
 swisspremia.ch          TXT    brevo-code:...
 swisspremia.ch          TXT    google-site-verification=...
 brevo1._domainkey       CNAME  b1.swisspremia-ch.dkim.brevo.com
@@ -395,7 +404,14 @@ publiziert waren. Autoritativ abfragen: `Resolve-DnsName -Server dns1.swizzonic.
 
 **Brevo-API-Schlüssel austauschen.** Der aktuell im Apps Script hinterlegte Schlüssel wurde
 im Chat im Klartext übermittelt und gilt damit als offengelegt. In Brevo neu erzeugen, alten
-löschen, in Zeile 85 des Skripts ersetzen, neue Version bereitstellen.
+löschen und den neuen als **Skripteigenschaft** `BREVO_API_SCHLUESSEL` eintragen
+(Apps Script ▸ Zahnrad ▸ Skripteigenschaften), nicht mehr im Code. Dann `versandPruefen()`
+ausführen – im Protokoll muss «BREVO» stehen.
+
+**Achtung beim Aktualisieren des Skripts (seit 27.11.2026 behoben):** Bis dahin stand der
+Schlüssel im Code. Wer eine neue Fassung aus dem Repo hineinkopierte, überschrieb ihn mit dem
+leeren Wert – danach gingen alle Bestätigungen über Gmail raus und landeten bei Besuchern im
+Spam. Seit dem Umzug in die Skripteigenschaften übersteht der Schlüssel jedes Ersetzen.
 
 **Meta-Werbekonto.** Der einzige Kanal, der kurzfristig Leads bringt. Die Prüfung dauert
 24–48 Stunden und ist der Engpass. Alles Weitere steht in `SOCIAL.md`.

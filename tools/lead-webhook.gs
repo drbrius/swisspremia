@@ -48,14 +48,23 @@
  *        ▸ swisspremia.ch ▸ die angezeigten DNS-Eintraege bei Swizzonic
  *        setzen (Verifizierungs-TXT, DKIM, DMARC). Ein paar Stunden warten,
  *        bis Brevo die Domain als verifiziert anzeigt.
- *     3. Settings ▸ SMTP & API ▸ API Keys ▸ Schluessel erzeugen
- *        und unten bei BREVO_API_SCHLUESSEL eintragen.
- *     4. Funktion brevoTesten() ausfuehren und das Protokoll pruefen.
+ *     3. Settings ▸ SMTP & API ▸ API Keys ▸ Schluessel erzeugen.
+ *     4. Im Apps-Script-Editor links auf das Zahnrad (Projekteinstellungen)
+ *        ▸ ganz unten "Skripteigenschaften" ▸ "Skripteigenschaft hinzufuegen":
+ *          Eigenschaft:  BREVO_API_SCHLUESSEL
+ *          Wert:         der Schluessel (beginnt mit xkeysib-)
+ *        Dort ueberlebt er jedes Ersetzen des Codes. Frueher stand er im
+ *        Code selbst - beim Hineinkopieren einer neuen Fassung aus dem
+ *        (oeffentlichen) Repo wurde er still geloescht, und alle Mails
+ *        gingen wieder ueber Gmail raus.
+ *     5. Funktion versandPruefen() ausfuehren und das Protokoll lesen.
  *     Faellt Brevo einmal aus, verschickt das Skript automatisch wieder
  *     ueber Gmail - eine Anfrage geht dadurch nie verloren.
  *
  *  Wichtig: Nach jeder Änderung am Code musst du unter "Bereitstellen"
  *  eine NEUE VERSION veröffentlichen, sonst läuft weiter die alte.
+ *  Danach einmal versandPruefen() ausführen: Steht dort nicht "BREVO",
+ *  landen die Bestätigungen bei vielen Besuchern im Spam.
  * =========================================================================
  */
 
@@ -81,7 +90,10 @@ var KONFIG = {
   // Brevo statt ueber Gmail. Erst dann ist ABSENDER_EMAIL wirklich der
   // sichtbare Absender - Google laesst das ohne bestaetigten Alias nicht zu.
   // Schluessel holen: app.brevo.com ▸ Settings ▸ SMTP & API ▸ API Keys.
-  // Er beginnt mit "xkeysib-". Leer lassen = Versand wie bisher ueber Gmail.
+  // NICHT hier eintragen, sondern als Skripteigenschaft BREVO_API_SCHLUESSEL
+  // (Anleitung oben, Abschnitt D). Das Repo ist oeffentlich, und ein Wert
+  // hier geht beim naechsten Hineinkopieren des Codes verloren.
+  // Ein Wert hier gilt nur noch als Notbehelf, wenn die Eigenschaft fehlt.
   BREVO_API_SCHLUESSEL: '',
 
   // Wohin Antworten des Interessenten gehen sollen.
@@ -171,8 +183,19 @@ function doPost(e) {
   }
 }
 
+/* Stand des Codes. Die Web-App nennt ihn beim Aufruf im Browser - so sieht
+   man von aussen, ob wirklich die neue Version bereitgestellt ist oder noch
+   eine alte laeuft. Bei jeder Aenderung am Skript hochzaehlen. */
+var FASSUNG = '2026-12-02b';
+
 function doGet() {
-  return antwort({ ok: true, dienst: 'SwissPremia Lead-Empfang', zeit: new Date().toISOString() });
+  return antwort({
+    ok: true,
+    dienst: 'SwissPremia Lead-Empfang',
+    fassung: FASSUNG,
+    versand: brevoSchluessel() ? 'brevo' : 'google',
+    zeit: new Date().toISOString()
+  });
 }
 
 function antwort(objekt) {
@@ -300,6 +323,16 @@ function absenderAlias() {
   return null;
 }
 
+/* Der Brevo-Schluessel: zuerst aus den Skripteigenschaften, nur ersatzweise
+   aus KONFIG. Leer = kein Brevo, Versand ueber Google. */
+function brevoSchluessel() {
+  try {
+    var wert = PropertiesService.getScriptProperties().getProperty('BREVO_API_SCHLUESSEL');
+    if (wert && String(wert).trim()) return String(wert).trim();
+  } catch (e) { /* Eigenschaften nicht lesbar - dann KONFIG */ }
+  return KONFIG.BREVO_API_SCHLUESSEL || '';
+}
+
 /* Verschickt über GmailApp, falls ein Alias gesetzt werden kann,
    sonst über MailApp mit der Standardadresse.
    Der Klartext bleibt immer dabei – manche Programme zeigen kein HTML. */
@@ -307,7 +340,7 @@ function mailSenden(empfaenger, betreff, text, antwortAn, html) {
   /* Erste Wahl: Brevo. Nur damit ist die Absenderadresse frei waehlbar.
      Scheitert der Versand, wird still auf Google zurueckgefallen - eine
      Anfrage darf nie an einem Dienstausfall verloren gehen. */
-  if (KONFIG.BREVO_API_SCHLUESSEL) {
+  if (brevoSchluessel()) {
     try {
       brevoSenden(empfaenger, betreff, text, antwortAn, html);
       return;
@@ -345,8 +378,9 @@ function mailSenden(empfaenger, betreff, text, antwortAn, html) {
 function brevoSenden(empfaenger, betreff, text, antwortAn, html) {
   /* Frueh und deutlich scheitern statt mit einem raetselhaften 401 von Brevo.
      "authentication not found in headers" bedeutet naemlich: leerer Schluessel. */
-  if (!KONFIG.BREVO_API_SCHLUESSEL) {
-    throw new Error('Kein API-Schluessel in KONFIG.BREVO_API_SCHLUESSEL hinterlegt.');
+  var schluessel = brevoSchluessel();
+  if (!schluessel) {
+    throw new Error('Kein Brevo-Schluessel hinterlegt (Skripteigenschaft BREVO_API_SCHLUESSEL).');
   }
   if (!empfaenger) {
     throw new Error('Kein Empfaenger uebergeben - diese Funktion nicht direkt aufrufen, ' +
@@ -370,7 +404,7 @@ function brevoSenden(empfaenger, betreff, text, antwortAn, html) {
   var antwort = UrlFetchApp.fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'post',
     contentType: 'application/json',
-    headers: { 'api-key': KONFIG.BREVO_API_SCHLUESSEL, 'accept': 'application/json' },
+    headers: { 'api-key': schluessel, 'accept': 'application/json' },
     payload: JSON.stringify(nutzlast),
     muteHttpExceptions: true
   });
@@ -382,11 +416,90 @@ function brevoSenden(empfaenger, betreff, text, antwortAn, html) {
 }
 
 /**
+ * Diagnose: Ueber welchen Weg gehen die Mails an die Besucher gerade raus?
+ * Im Editor ausfuehren und ins Ausfuehrungsprotokoll schauen. Verschickt
+ * nichts. Zeigt vom Schluessel nur Anfang und Ende.
+ *
+ * Landen Bestaetigungen im Spam, ist die haeufigste Ursache, dass Brevo
+ * nicht (mehr) benutzt wird: Dann kommt die Mail von der Gmail-Adresse des
+ * Kontos, obwohl sie wie SwissPremia aussieht - oder als info@swisspremia.ch
+ * ueber Google, wofuer die Domain weder SPF noch DKIM hat.
+ */
+function versandPruefen() {
+  var aus = [];
+  var schluessel = '';
+  var quelle = '';
+  try {
+    schluessel = PropertiesService.getScriptProperties().getProperty('BREVO_API_SCHLUESSEL') || '';
+    if (schluessel) quelle = 'Skripteigenschaft';
+  } catch (e) { aus.push('Skripteigenschaften nicht lesbar: ' + e); }
+  if (!schluessel && KONFIG.BREVO_API_SCHLUESSEL) {
+    schluessel = KONFIG.BREVO_API_SCHLUESSEL;
+    quelle = 'KONFIG im Code (bitte in die Skripteigenschaft verschieben)';
+  }
+
+  if (schluessel) {
+    var maske = schluessel.length > 14 ? schluessel.slice(0, 8) + '…' + schluessel.slice(-4) : '(zu kurz?)';
+    aus.push('Brevo-Schluessel: vorhanden (' + quelle + '), ' + maske);
+    var gueltig = false;
+    var unklar = false;
+    try {
+      var r = UrlFetchApp.fetch('https://api.brevo.com/v3/account', {
+        headers: { 'api-key': schluessel, 'accept': 'application/json' },
+        muteHttpExceptions: true
+      });
+      var code = r.getResponseCode();
+      gueltig = code === 200;
+      /* 403 heisst nur: Dieser Schluessel darf die Kontoangaben nicht lesen
+         (eingeschraenkte Rechte oder Konto noch nicht freigeschaltet). Ob er
+         Mails verschicken darf, zeigt allein ein echter Versand. */
+      unklar = code !== 200 && code !== 401;
+      aus.push('Brevo-Konto: HTTP ' + code + (code === 200 ? ' – Schluessel gueltig'
+        : code === 401 ? ' – Schluessel ungueltig oder geloescht' : ' – ' + r.getContentText().slice(0, 200)));
+    } catch (e) { unklar = true; aus.push('Brevo nicht erreichbar: ' + e); }
+    aus.push(unklar
+      ? '=> Nicht entschieden: Die Kontoabfrage wurde abgelehnt, das sagt aber nichts ueber den Versand. ' +
+        'Jetzt brevoTesten() ausfuehren – steht dort "Erfolgreich an Brevo uebergeben", gehen die Mails ueber BREVO. ' +
+        'Steht dort "FEHLGESCHLAGEN", faellt jede Mail auf GOOGLE zurueck: dann in Brevo einen Schluessel ' +
+        'ohne Einschraenkung erzeugen und pruefen, ob das Konto fuer den Versand freigeschaltet ist.'
+      : gueltig
+      ? '=> Mails an Besucher gehen ueber BREVO als ' + (KONFIG.ABSENDER_EMAIL || KONFIG.ANTWORT_EMAIL) +
+        ' (mit DKIM der Domain – so soll es sein).'
+      : '=> Brevo nimmt den Schluessel nicht an. Jede Mail faellt auf GOOGLE zurueck – Spam ist wahrscheinlich. ' +
+        'In Brevo einen neuen Schluessel erzeugen und die Skripteigenschaft ersetzen.');
+  } else {
+    aus.push('Brevo-Schluessel: FEHLT');
+    var alias = absenderAlias();
+    var konto = '';
+    try { konto = Session.getEffectiveUser().getEmail(); } catch (e) {}
+    aus.push(alias
+      ? '=> Mails gehen ueber GOOGLE als ' + alias + '. Die Domain erlaubt Google weder per SPF noch per DKIM – Spam ist wahrscheinlich.'
+      : '=> Mails gehen ueber GOOGLE von der Kontoadresse ' + (konto || '(unbekannt)') +
+        ' mit dem Namen "' + KONFIG.ABSENDER_NAME + '". Besucher sehen diese private Adresse.');
+    aus.push('Abhilfe: Skripteigenschaft BREVO_API_SCHLUESSEL setzen (Anleitung oben, Abschnitt D).');
+  }
+
+  /* Letzte Eintraege im Blatt "Fehler", die den Versand betreffen */
+  try {
+    var blatt = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Fehler');
+    if (blatt && blatt.getLastRow() > 0) {
+      var n = Math.min(5, blatt.getLastRow());
+      var zeilen = blatt.getRange(blatt.getLastRow() - n + 1, 1, n, 2).getValues()
+        .filter(function (z) { return /brevo|mail/i.test(String(z[1])); });
+      zeilen.forEach(function (z) { aus.push('Fehler-Blatt ' + z[0] + ': ' + String(z[1]).slice(0, 200)); });
+    }
+  } catch (e) { /* ohne Sheet keine Fehlerliste */ }
+
+  Logger.log(aus.join('\n'));
+  return aus;
+}
+
+/**
  * Diagnose: schickt eine Probemail ueber Brevo und zeigt die Antwort.
  * Im Editor ausfuehren und ins Ausfuehrungsprotokoll schauen.
  */
 function brevoTesten() {
-  if (!KONFIG.BREVO_API_SCHLUESSEL) {
+  if (!brevoSchluessel()) {
     Logger.log('Kein API-Schluessel hinterlegt – es wird weiter ueber Gmail verschickt.');
     return;
   }
@@ -406,7 +519,8 @@ function brevoTesten() {
                KONFIG.BENACHRICHTIGUNG_EMAIL + ' pruefen.');
   } catch (fehler) {
     Logger.log('FEHLGESCHLAGEN: ' + fehler);
-    Logger.log('401 = falscher Schluessel · 400 mit "sender" = Domain noch nicht verifiziert');
+    Logger.log('401 = falscher Schluessel · 403 = Schluessel ohne Versandrecht oder Konto nicht freigeschaltet · ' +
+               '400 mit "sender" = Domain noch nicht verifiziert');
   }
 }
 
